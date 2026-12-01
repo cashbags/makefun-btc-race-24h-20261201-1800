@@ -1,40 +1,18 @@
 // Driftline: a dip-buy mean-reversion bot for cbBTC on 1-minute bars.
-//
-// Design, in plain words. cbBTC on a 24-hour window spends long stretches
-// drifting up with shallow pullbacks, then washes 25+ bps below its
-// 10-minute average and recovers. This bot waits for that washout, buys
-// only when the bar that dips also closes up on the bar before it (an
-// uptick: the fall is pausing, not accelerating), goes all in once, and
-// lets the recovery run: it sells at +300 bps, on an 80 bps trailing stop
-// once +50 bps up, on a 100 bps hard stop, or after 720 bars, whichever
-// comes first. One position at a time, full size, no leverage, no shorts,
-// no second buy into the same dip: after an exit it waits 5 bars.
-//
-// Why these numbers, and why not the alternatives. A full-size round trip
-// costs about 26 bps on this window's pool depth (4 bps fee + 2 bps
-// slippage + roughly 7 bps of price impact each way), so a trade has to
-// catch a move clearly larger than that. Small scalps were swept and
-// lose: dip 15 bps with a 50 bps take-profit loses $17 on the dev window
-// after fees, and every 5-bar-dip variant loses too. The winning shape is
-// few, patient trades: the grid over the dev window (1,440 bars, frozen
-// in the kit) puts dip 25 / take-profit 300 / trail 80 / time cap 720 at
-// +$31.13 net PnL on 4 trades, max drawdown 1.05%, fees $1.64, and
-// +$29.50 with every fee doubled. The neighbourhood is a plateau, not a
-// spike: dip 20 and dip 30 with the same exits give +$36.48 / +$37.62 on
-// the same shape, and the 6-hour rotations of the window stay positive on
-// average (+$8.63 mean), so the parameters are not tuned to one bar.
-//
-// What it does not do. It does not chase a trend: an EMA 8/21 cross
-// variant was tested on the same window and loses $9 to $28. It does not
-// buy the first downtick of a fall (the uptick rule blocks that), and it
-// does not re-enter a dip it already owns. It never trades the last bar:
-// an order decided there is rejected by the replay, so the bot stays
-// silent instead of wasting the reply.
-//
-// Determinism: all money math is BigInt integer math on the replay's own
-// units (prices at 1e-8 USDC, quantities at 1e-8 BTC, cash at 1e-6 USDC).
-// No clock, no environment, no randomness, no network, no files. Two runs
-// on the same bars produce the same orders, byte for byte.
+// Buy when the close is 25+ bps below its 10-bar average on a bar that
+// also closes up on the bar before it (the fall is pausing), all in once;
+// sell at +300 bps, on an 80 bps trailing stop once +50 bps up, on a 100
+// bps hard stop, or after 720 bars. One position at a time, no leverage,
+// no shorts, 5 bars of cooldown after an exit, silent on the last bar.
+// A round trip costs ~26 bps (4 fee + 2 slippage + ~7 impact each way),
+// so small scalps cannot pay: dip 15 / take-profit 50 loses $17 on the
+// dev window after fees, an EMA 8/21 trend variant loses $9 to $28. The
+// grid over the frozen 1,440-bar dev window puts this shape at +$31.13
+// net PnL on 4 trades, 1.05% max drawdown, $1.64 fees (+$29.50 at 2x
+// fees); the neighbourhood is a plateau (dip 20 / 30 give +$36.48 /
+// +$37.62) and the 6-hour rotations average +$8.63.
+// Determinism: BigInt integer math on the replay's own units. No clock,
+// no environment, no randomness, no network, no files.
 import { createInterface } from 'node:readline';
 
 const SYM = 'CBBTC';
